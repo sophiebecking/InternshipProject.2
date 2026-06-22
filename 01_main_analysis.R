@@ -1,10 +1,11 @@
 
 ## Author   : Sophie Becking 
 ## Project  : Internship Project 2 for Sander Canisius at NKI-ALV
-## Date     : 15 may 2026
-## Course   : Major Big Biomedical Data Analysis; MSc Neurobiology; Biomedical Sciences
+## Date     : 22 June 2026
+## Course   : Major Big Biomedical Data Analysis; MSc Neurobiology; Biomedical Sciences; UvA
 ## Filename : 01_main_analysis.R
 ## Content  : preprocessing + limma + FGSEA + NES matrix + biclustering + thesis figures
+## Note     : all figures and analysis shown in my appendix, are not in this file but in: 02_additional_anlysis.R
 
 
 ##########################
@@ -13,18 +14,14 @@
 
 setwd("/DATA/users/s.becking")
 
-# Create output space
+# Create output 
 out_root <- "/DATA/users/s.becking/Final/Output"
 dir.create(out_root, recursive = TRUE, showWarnings = FALSE)
 dir.create(file.path(out_root, "Data"), recursive = TRUE, showWarnings = FALSE)
 dir.create(file.path(out_root, "Figures"), recursive = TRUE, showWarnings = FALSE)
 dir.create(file.path(out_root, "Tables"), recursive = TRUE, showWarnings = FALSE)
-dir.create(file.path(out_root, "Appendix"), recursive = TRUE, showWarnings = FALSE)
 
-# Package installation (once)
-# install.packages("remotes")
-# remotes::install_version("biclust", version = "2.0.3.1")
-
+# Packages
 library(dplyr)
 library(data.table)
 library(VariantAnnotation)
@@ -87,7 +84,7 @@ subject_md <- subject_raw[-1, ] %>%
   ) %>%
   filter(RACE == 3)
 
-# Filter breast tissue, women 
+# Filter on breast tissue + women 
 breast_md <- sample_md %>%
   filter(SMTSD == "Breast - Mammary Tissue") %>%
   mutate(SUBJID = sub("^([^-]+-[^-]+).*", "\\1", SAMPID)) %>%
@@ -114,7 +111,6 @@ expr_df <- data.frame(
 
 expr_meta <- merge(expr_df, women_md, by = "SAMPID")
 
-
 ##########################
 # 2. Expression preprocessing
 ##########################
@@ -125,7 +121,6 @@ keep_genes <- rowMeans(t(expr_log2)) > 1
 expr_log2_filt <- expr_log2[, keep_genes]
 
 cat("Number of genes after filtering:", ncol(expr_log2_filt), "\n")
-
 
 ##########################
 # 3. Expression PCA
@@ -152,6 +147,7 @@ expr_pca_df <- data.frame(
   mutate(
     SUBJID_clean = sub("^GTEX\\.(\\w+)\\..*", "\\1", SAMPID)
   )
+
 
 
 ##########################
@@ -357,7 +353,6 @@ save(
   file = file.path(out_root, "Data", "limma_weighted_noPC.RData")
 )
 
-
 ##########################
 # 8. Volcano function + combine results
 ##########################
@@ -387,7 +382,6 @@ combined_res <- rbind(
   transform(do.call(rbind, all_snp_results_noPC), Analysis = "Dosage_noPC"),
   transform(do.call(rbind, all_snp_results_weighted_noPC), Analysis = "Weighted_noPC")
 )
-
 
 ##########################
 # 9. FGSEA: pathway analysis
@@ -513,7 +507,6 @@ fgsea_all <- list(
   )
 )
 
-
 ##########################
 # 10. Build NES matrix 
 ##########################
@@ -627,38 +620,34 @@ for (j in seq_len(bc_final@Number)) {
 
 dir.create(file.path(out_root, "Figures"), recursive = TRUE, showWarnings = FALSE)
 
-### Figure 2 Volcano plots for top 6 SNPs from main model
+#Figure 2
 top_snps <- names(
   sort(sapply(all_snp_results_weighted, function(x) min(x$P.Value, na.rm = TRUE)))
 )[1:6]
 
 volcano_list <- list()
-
 for (snp in top_snps) {
   df <- all_snp_results_weighted[[snp]]
-  df$direction <- ifelse(df$logFC > 0, "Up", "Down")
   
-  p <- ggplot(df, aes(x = logFC, y = -log10(P.Value), color = direction)) +
-    geom_point(alpha = 0.5, size = 0.8) +
-    scale_color_manual(values = c("Up" = "red", "Down" = "blue")) +
+  p <- ggplot(df, aes(x = logFC, y = -log10(P.Value))) +
+    geom_point(alpha = 0.5, size = 0.8, color = "grey40") +
     theme_minimal() +
-    ggtitle(paste("SNP:", snp)) +
+    ggtitle(paste("Variant:", snp)) +
     xlab("logFC") +
-    ylab("-log10(raw p-value)") +
-    theme(legend.position = "none")
+    ylab("-log10(raw p-value)")
   
   volcano_list[[snp]] <- p
 }
 
 pdf(
-  file.path(out_root, "Figures", "Figure2_VolcanoGrid.pdf"),
+  file.path(out_root, "Figures", "Figure2_Volcano_6examples.pdf"),
   width = 10,
   height = 8
 )
 grid.arrange(grobs = volcano_list, ncol = 2)
 dev.off()
 
-### Figure 3 Full NES matrix heatmap
+#Figure 3 
 nes_full <- as.matrix(nes_mat_w_pca)
 nes_full <- t(nes_full)
 
@@ -671,7 +660,7 @@ col_fun <- colorRamp2(c(-3, 0, 3), c("blue", "white", "red"))
 ht_opt$message <- FALSE
 
 pdf(
-  file.path(out_root, "Figures", "Figure3_NES_full_FINAL.pdf"),
+  file.path(out_root, "Figures", "Figure3_NES_full.pdf"),
   width = 20,
   height = 10
 )
@@ -685,7 +674,7 @@ draw(
     cluster_columns = FALSE,
     show_row_names = TRUE,
     show_column_names = FALSE,
-    column_title = "PRS313 SNPs",
+    column_title = "PRS313 variants",
     row_title = "Hallmark pathways",
     row_names_gp = gpar(fontsize = 9),
     heatmap_legend_param = list(
@@ -698,11 +687,7 @@ draw(
 )
 dev.off()
 
-### Figures 4–8 Bicluster heatmaps
-
-load("/DATA/users/s.becking/Output/Data/nes_mat_w_pca.RData")
-load("/DATA/users/s.becking/Output/Data/biclust_bc_final.RData")
-
+#Figure 4–8 
 nes_bc     <- as.matrix(nes_mat_w_pca)
 col_fun_bc <- colorRamp2(c(-3, 0, 3), c("blue", "white", "red"))
 
@@ -721,10 +706,10 @@ plot_bc_heatmap <- function(bc_obj, j, mat) {
     cluster_rows     = TRUE,
     cluster_columns  = TRUE,
     show_row_names   = FALSE,
-    row_title        = "SNPs",
+    row_title        = "Variants",
     column_title     = paste0(
       "Bicluster ", j,
-      " | nSNP = ",  length(rows_j),
+      " | nVariant = ",  length(rows_j),
       " | nPath = ", length(cols_j)
     ),
     column_names_rot = 90,
@@ -751,12 +736,13 @@ for (j in seq_len(bc_final@Number)) {
 }
 
 ##########################
-# 15. Save data
+# 15. Save all data
 ##########################
 
 save(
   expr_log2_filt,
   expr_pca_df,
+  pca_expr,
   file = file.path(out_root, "Data", "expression_core.RData")
 )
 
@@ -790,6 +776,5 @@ write.csv(
 )
 
 
-##########################
-# End of thesis script
-##########################
+# End script thesis
+################################################################################
